@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Panel Estudiante</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+</head>
+<body class="bg-light">
+    <nav class="navbar navbar-dark bg-primary px-3">
+        <span class="navbar-brand">🏫 EduSegura - Estudiante</span>
+        <a href="/logout" class="btn btn-outline-light btn-sm">Salir</a>
+    </nav>
+    
+    <div class="container mt-4">
+        
+        <div class="row mb-4">
+            <!-- Perfil Enmascarado -->
+            <div class="col-md-6">
+                <div class="card shadow-sm h-100">
+                    <div class="card-header bg-white"><strong>Mi Perfil (Enmascarado por BD)</strong></div>
+                    <div class="card-body">
+                        <p class="mb-1"><strong>Nombre:</strong> {{ perfil[1] }}</p>
+                        <p class="mb-1"><strong>CI:</strong> {{ perfil[2] }}</p>
+                        <p class="mb-1"><strong>Email:</strong> {{ perfil[3] }}</p>
+                        <p class="mb-0"><strong>Grado:</strong> {{ perfil[5] }}</p>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Tarjeta de Nota Final y Seguridad -->
+            <div class="col-md-6">
+                <div class="card shadow-sm bg-dark text-white mb-3">
+                    <div class="card-body text-center">
+                        <h5>Mi Promedio Final</h5>
+                        <h1 class="display-4 text-warning">{{ nota_final }}</h1>
+                        <small>Calculado por PostgreSQL (RLS)</small>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Tabla de Notas por Materia -->
+        <div class="card shadow-sm">
+            <div class="card-header bg-white"><strong>Mis Calificaciones por Materia</strong></div>
+            <div class="card-body p-0">
+                <table class="table table-hover mb-0">
+                    <thead class="table-dark">
+                        <tr><th>Materia</th><th>Calificación</th></tr>
+                    </thead>
+                    <tbody>
+                        {% for c in calificaciones %}
+                        <tr>
+                            <td>{{ c[1] }}</td>
+                            <td><span class="badge bg-success fs-6">{{ c[2] }}</span></td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</body>
+</html>
