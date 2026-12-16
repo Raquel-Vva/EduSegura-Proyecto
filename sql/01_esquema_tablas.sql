@@ -9,6 +9,7 @@ DROP TABLE IF EXISTS departamentos CASCADE;
 DROP TABLE IF EXISTS estudiantes CASCADE;
 
 -- 1. Departamentos (áreas académicas)
+---Aqui se cambio
 CREATE TABLE departamentos (
     id_depto SERIAL PRIMARY KEY,
     nombre_depto VARCHAR(50) NOT NULL UNIQUE
