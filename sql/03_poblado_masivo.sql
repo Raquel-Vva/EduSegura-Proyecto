@@ -82,13 +82,6 @@ SELECT
     END
 FROM generate_series(1, 120) AS i;
 
--- 5. Inscripciones: cada estudiante en 8 materias distintas (~960 filas)
-INSERT INTO inscripciones (estudiante_id, curso_id)
-SELECT e, ((e * 7 + n * 2) % 15) + 1
-FROM generate_series(1, 120) e,
-     generate_series(1, 8) n
-ON CONFLICT DO NOTHING;
-
 -- 6. Calificaciones: una por cada inscripción (notas 45-100)
 INSERT INTO calificaciones (estudiante_id, curso_id, nota)
 SELECT estudiante_id, curso_id,

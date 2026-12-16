@@ -8,8 +8,8 @@ DROP TABLE IF EXISTS profesores CASCADE;
 DROP TABLE IF EXISTS departamentos CASCADE;
 DROP TABLE IF EXISTS estudiantes CASCADE;
 
+---Creamos todas las tablas 
 -- 1. Departamentos (áreas académicas)
----Aqui se cambio
 CREATE TABLE departamentos (
     id_depto SERIAL PRIMARY KEY,
     nombre_depto VARCHAR(50) NOT NULL UNIQUE
@@ -23,14 +23,14 @@ CREATE TABLE profesores (
     id_depto INTEGER REFERENCES departamentos(id_depto)
 );
 
--- 3. Cursos / Materias (SIN precio - colegio público)
+-- 3. Cursos
 CREATE TABLE cursos (
     id_curso SERIAL PRIMARY KEY,
     nombre VARCHAR(100) NOT NULL UNIQUE,
     id_profesor INTEGER REFERENCES profesores(id_profesor)
 );
 
--- 4. Estudiantes (SIN carrera, CON grado)
+-- 4. Estudiantes de colegio
 CREATE TABLE estudiantes (
     id SERIAL PRIMARY KEY,
     nombre VARCHAR(100) NOT NULL,
@@ -44,12 +44,7 @@ CREATE TABLE estudiantes (
     ))
 );
 
--- 5. Inscripciones
-CREATE TABLE inscripciones (
-    estudiante_id INTEGER REFERENCES estudiantes(id) ON DELETE CASCADE,
-    curso_id INTEGER REFERENCES cursos(id_curso) ON DELETE CASCADE,
-    PRIMARY KEY (estudiante_id, curso_id)
-);
+
 
 -- 6. Calificaciones (sensible)
 CREATE TABLE calificaciones (
