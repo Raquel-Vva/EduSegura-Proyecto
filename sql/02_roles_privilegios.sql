@@ -18,6 +18,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO admin_sis
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO admin_sistema;
 GRANT SELECT ON estudiantes TO admin_sistema;
 GRANT SELECT ON log_calificaciones TO admin_sistema;
+GRANT SELECT ON log_calificaciones TO auditor_rol, admin_sistema;
 
 -- AUDITOR: Solo lectura de todas las tablas, sin permiso de modificar nada
 GRANT USAGE ON SCHEMA public TO auditor_rol;

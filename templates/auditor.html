@@ -90,7 +90,7 @@
         <form method="GET" class="filter-box mt-2">
             <input type="text" name="usuario" class="form-control form-control-sm"
                    style="max-width:240px;"
-                   placeholder="Filtrar por usuario (ej. vend_ana)"
+                   placeholder="Filtrar por usuario (ej. Alejandro Aguilar)"
                    value="{{ request.args.get('usuario', '') }}">
             <button type="submit" class="btn-filtrar">Filtrar</button>
             {% if request.args.get('usuario') %}
