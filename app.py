@@ -1,6 +1,7 @@
 from flask import Flask, render_template, request, session, redirect, url_for, flash
 import psycopg2
 from psycopg2 import OperationalError
+from datetime import datetime
 
 app = Flask(__name__)
 app.secret_key = 'edusegura-clave-secreta-2026'
@@ -27,6 +28,9 @@ def index():
     return redirect(url_for('login'))
 
 
+# ============================================================
+# LOGIN
+# ============================================================
 @app.route('/login', methods=['GET', 'POST'])
 def login():
     if request.method == 'POST':
@@ -49,14 +53,22 @@ def login():
                 es_estudiante = cur.fetchone()[0]
 
                 if es_profesor:
-                    cur.execute("SELECT id_profesor FROM profesores WHERE username = %s;", (usuario,))
+                    cur.execute("SELECT id_profesor, nombre FROM profesores WHERE username = %s;", (usuario,))
                     res = cur.fetchone()
-                    session['profesor_id'] = res[0] if res else 1
+                    if not res:
+                        flash('Tu usuario no está registrado como profesor.')
+                        return redirect(url_for('login'))
+                    session['profesor_id'] = res[0]
+                    session['profesor_nombre'] = res[1]
                     session['rol'] = 'profesor'
                 elif es_estudiante:
-                    cur.execute("SELECT id FROM estudiantes WHERE username = %s;", (usuario,))
+                    cur.execute("SELECT id, nombre FROM estudiantes WHERE username = %s;", (usuario,))
                     res = cur.fetchone()
-                    session['estudiante_id'] = res[0] if res else 1
+                    if not res:
+                        flash('Tu usuario no está registrado como estudiante.')
+                        return redirect(url_for('login'))
+                    session['estudiante_id'] = res[0]
+                    session['estudiante_nombre'] = res[1]
                     session['rol'] = 'estudiante'
                 else:
                     flash('Rol no reconocido en el sistema.')
@@ -82,6 +94,9 @@ def login():
     return render_template('login.html')
 
 
+# ============================================================
+# ADMIN
+# ============================================================
 @app.route('/admin')
 def dashboard_admin():
     if session.get('rol') != 'admin':
@@ -155,7 +170,6 @@ def dashboard_admin():
     # ============================================================
     grados = {}
 
-    # 1) De calificaciones
     for est_id, nombre, grado, materia, nota in filas:
         g = grados.setdefault(grado, {
             'estudiantes': {},
@@ -167,7 +181,6 @@ def dashboard_admin():
             g['materias'].add(materia)
             g['notas'].setdefault(est_id, {})[materia] = nota
 
-    # 2) De inscripciones (para materias aunque no haya notas)
     cur.execute("""
         SELECT DISTINCT e.grado, c.nombre
         FROM estudiantes e
@@ -180,7 +193,6 @@ def dashboard_admin():
             grados[grado] = {'estudiantes': {}, 'materias': set(), 'notas': {}}
         grados[grado]['materias'].add(materia)
 
-    # 3) Convertir set -> list ordenada (UNA sola vez, al final)
     for g in grados.values():
         g['materias'] = sorted(g['materias'])
 
@@ -201,7 +213,7 @@ def dashboard_admin():
         datos_est = fila[1:]
         alumnos_por_grado.setdefault(grado, []).append(datos_est)
 
-          # --- ASISTENCIAS resumidas por grado y estudiante ---
+    # --- ASISTENCIAS resumidas por grado y estudiante ---
     cur.execute("""
         SELECT e.grado,
                e.id, e.nombre,
@@ -240,6 +252,9 @@ def dashboard_admin():
     )
 
 
+# ============================================================
+# PROFESOR - CALIFICACIONES
+# ============================================================
 @app.route('/profesor', methods=['GET', 'POST'])
 def dashboard_profesor():
     if session.get('rol') != 'profesor':
@@ -248,37 +263,70 @@ def dashboard_profesor():
     conn = conectar(session['usuario'], session['clave'])
     cur = conn.cursor()
 
-    cur.execute("SET SESSION app.profesor_id = %s;", (str(session['profesor_id']),))
     identidad = obtener_identidad(cur)
 
+    # Nombre real del profesor
+    cur.execute(
+        "SELECT nombre FROM profesores WHERE id_profesor = %s;",
+        (session['profesor_id'],)
+    )
+    fila = cur.fetchone()
+    profesor_nombre = fila[0] if fila else session['usuario']
+
+    # ---------- POST: modificar nota ----------
     if request.method == 'POST':
-        id_calif = request.form['id_calificacion']
-        nueva_nota = request.form['nueva_nota']
+        id_calif   = request.form.get('id_calificacion', '').strip()
+        nueva_nota = request.form.get('nueva_nota', '').strip()
+
+        if not id_calif or not nueva_nota:
+            conn.rollback()
+            flash('Selecciona una calificación y escribe la nueva nota.')
+            return redirect(url_for('dashboard_profesor'))
+
         try:
+            conn.commit()  # transacción limpia
+            cur.execute("SET LOCAL app.profesor_id = %s;",
+                        (str(session['profesor_id']),))
             cur.execute(
                 "UPDATE calificaciones SET nota = %s WHERE id_calificacion = %s;",
                 (nueva_nota, id_calif)
             )
-            conn.commit()
-            flash(f'Nota actualizada a {nueva_nota}. El Trigger de auditoría se disparó.')
+            if cur.rowcount == 0:
+                conn.rollback()
+                flash('No se encontró la calificación o la RLS no te permite modificarla.')
+            else:
+                conn.commit()
+                flash(f'Nota actualizada a {nueva_nota}. Trigger de auditoría disparado.')
         except Exception as e:
             conn.rollback()
             flash(f'Error en BD: {e}')
+
         return redirect(url_for('dashboard_profesor'))
+
+    # ---------- GET: listar ----------
+    conn.commit()
+    cur.execute("SET LOCAL app.profesor_id = %s;",
+                (str(session['profesor_id']),))
 
     cur.execute("SELECT COUNT(*) FROM calificaciones;")
     total_calif = cur.fetchone()[0]
 
     cur.execute("""
-        SELECT c.id_calificacion, e.nombre, cur.nombre AS materia, c.nota
-        FROM calificaciones c
-        JOIN estudiantes e ON c.estudiante_id = e.id
-        JOIN cursos cur ON c.curso_id = cur.id_curso
+        SELECT cal.id_calificacion,
+               e.nombre,
+               e.ci,
+               e.username,
+               cur.nombre AS materia,
+               cal.nota
+        FROM calificaciones cal
+        JOIN estudiantes e ON cal.estudiante_id = e.id
+        JOIN cursos cur ON cal.curso_id = cur.id_curso
         ORDER BY cur.nombre, e.nombre
         LIMIT 30;
     """)
     calificaciones = cur.fetchall()
 
+    conn.commit()
     cur.close()
     conn.close()
 
@@ -286,10 +334,145 @@ def dashboard_profesor():
         'profesor.html',
         calificaciones=calificaciones,
         identidad=identidad,
+        profesor_nombre=profesor_nombre,
         stats=(total_calif,)
     )
 
 
+# ============================================================
+# PROFESOR - ASISTENCIAS
+# ============================================================
+@app.route('/profesor/asistencia')
+def dashboard_asistencia():
+    if session.get('rol') != 'profesor':
+        return redirect(url_for('login'))
+
+    fecha = request.args.get('fecha') or datetime.now().strftime('%Y-%m-%d')
+
+    conn = conectar(session['usuario'], session['clave'])
+    cur = conn.cursor()
+
+    cur.execute("SET LOCAL app.profesor_id = %s;",
+                (str(session['profesor_id']),))
+
+    identidad = obtener_identidad(cur)
+
+    cur.execute(
+        "SELECT nombre FROM profesores WHERE id_profesor = %s;",
+        (session['profesor_id'],)
+    )
+    fila = cur.fetchone()
+    profesor_nombre = fila[0] if fila else session['usuario']
+
+    # Cursos del profesor
+    cur.execute("""
+        SELECT id_curso, nombre
+        FROM cursos
+        WHERE id_profesor = %s
+        ORDER BY nombre;
+    """, (session['profesor_id'],))
+    cursos = cur.fetchall()
+
+    # Estudiantes inscritos en los cursos del profesor + estado de asistencia esa fecha
+    cur.execute("""
+        SELECT i.curso_id,
+               c.nombre AS materia,
+               e.id,
+               e.nombre,
+               e.ci,
+               COALESCE(a.estado, '') AS estado
+        FROM inscripciones i
+        JOIN cursos c ON c.id_curso = i.curso_id
+        JOIN estudiantes e ON e.id = i.estudiante_id
+        LEFT JOIN asistencias a
+               ON a.estudiante_id = e.id
+              AND a.curso_id = i.curso_id
+              AND a.fecha = %s
+        WHERE c.id_profesor = %s
+        ORDER BY c.nombre, e.nombre;
+    """, (fecha, session['profesor_id']))
+    filas = cur.fetchall()
+
+    # Agrupar por curso
+    asistencia_por_curso = {}
+    for curso_id, materia, est_id, est_nombre, ci, estado in filas:
+        d = asistencia_por_curso.setdefault(curso_id, {
+            'materia': materia,
+            'estudiantes': []
+        })
+        d['estudiantes'].append({
+            'id': est_id,
+            'nombre': est_nombre,
+            'ci': ci,
+            'estado': estado,
+        })
+
+    cur.execute("SELECT COUNT(*) FROM asistencias;")
+    total_asist = cur.fetchone()[0]
+
+    conn.commit()
+    cur.close()
+    conn.close()
+
+    return render_template(
+        'asistencia_profesor.html',
+        fecha=fecha,
+        cursos=cursos,
+        asistencia_por_curso=asistencia_por_curso,
+        identidad=identidad,
+        profesor_nombre=profesor_nombre,
+        stats=(total_asist,)
+    )
+
+
+@app.route('/profesor/asistencia/guardar', methods=['POST'])
+def guardar_asistencia():
+    if session.get('rol') != 'profesor':
+        return redirect(url_for('login'))
+
+    fecha = request.form['fecha']
+    curso_id = request.form['curso_id']
+
+    # Recoger estados: estado_<estudiante_id>
+    estados = {}
+    for key, value in request.form.items():
+        if key.startswith('estado_'):
+            est_id = key.replace('estado_', '')
+            if value in ('presente', 'ausente', 'tardanza'):
+                estados[est_id] = value
+
+    conn = conectar(session['usuario'], session['clave'])
+    cur = conn.cursor()
+
+    try:
+        conn.commit()  # transacción limpia
+        cur.execute("SET LOCAL app.profesor_id = %s;",
+                    (str(session['profesor_id']),))
+
+        for est_id, estado in estados.items():
+            # Upsert: si ya existe (mismo estudiante, curso, fecha) actualiza; si no, inserta
+            cur.execute("""
+                INSERT INTO asistencias (estudiante_id, curso_id, fecha, estado)
+                VALUES (%s, %s, %s, %s)
+                ON CONFLICT (estudiante_id, curso_id, fecha)
+                DO UPDATE SET estado = EXCLUDED.estado;
+            """, (est_id, curso_id, fecha, estado))
+
+        conn.commit()
+        flash(f'Asistencia guardada para {len(estados)} estudiantes ({fecha}).')
+    except Exception as e:
+        conn.rollback()
+        flash(f'Error al guardar asistencia: {e}')
+
+    cur.close()
+    conn.close()
+
+    return redirect(url_for('dashboard_asistencia', fecha=fecha))
+
+
+# ============================================================
+# ESTUDIANTE
+# ============================================================
 @app.route('/estudiante')
 def dashboard_estudiante():
     if session.get('rol') != 'estudiante':
@@ -330,12 +513,18 @@ def dashboard_estudiante():
     )
 
 
+# ============================================================
+# LOGOUT
+# ============================================================
 @app.route('/logout')
 def logout():
     session.clear()
     return redirect(url_for('login'))
 
 
+# ============================================================
+# AUDITOR
+# ============================================================
 @app.route('/auditor')
 def dashboard_auditor():
     if session.get('rol') != 'auditor':
@@ -369,6 +558,9 @@ def dashboard_auditor():
     )
 
 
+# ============================================================
+# SEDE (FDW)
+# ============================================================
 @app.route('/sede')
 def dashboard_sede():
     if session.get('rol') != 'admin':

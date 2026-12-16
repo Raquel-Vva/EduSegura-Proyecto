@@ -7,7 +7,10 @@
 <body class="bg-light">
     <nav class="navbar navbar-dark bg-primary px-3">
         <span class="navbar-brand">🏫 EduSegura - Profesor</span>
-        <a href="/logout" class="btn btn-outline-light btn-sm">Salir</a>
+        <div>
+            <a href="/profesor/asistencia" class="btn btn-outline-light btn-sm">📅 Asistencia</a>
+            <a href="/logout" class="btn btn-outline-light btn-sm">Salir</a>
+        </div>
     </nav>
 
     <div class="container mt-4">
@@ -25,7 +28,7 @@
                 <div class="card shadow-sm bg-dark text-white">
                     <div class="card-body">
                         <h6>Identidad:</h6>
-                        <p class="mb-1"><strong>Profesor:</strong> {{ nombre }}</p>
+                        <p class="mb-1"><strong>Profesor:</strong> {{ profesor_nombre }}</p>
                         <p class="mb-1"><strong>Usuario BD:</strong> {{ identidad[0] }}</p>
                         <p class="mb-1"><strong>Aplicación:</strong> {{ identidad[2] }}</p>
                     </div>
