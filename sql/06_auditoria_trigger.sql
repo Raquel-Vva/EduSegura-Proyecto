@@ -3,20 +3,22 @@ RETURNS TRIGGER AS $$
 BEGIN
     IF (TG_OP = 'UPDATE') THEN
         INSERT INTO log_calificaciones (usuario_bd, accion, id_estudiante, nota_vieja, nota_nueva)
-        VALUES (current_user, 'UPDATE', OLD.estudiante_id, OLD.nota, NEW.nota);
+        VALUES (session_user, 'UPDATE', OLD.estudiante_id, OLD.nota, NEW.nota);
         RETURN NEW;
     ELSIF (TG_OP = 'INSERT') THEN
         INSERT INTO log_calificaciones (usuario_bd, accion, id_estudiante, nota_vieja, nota_nueva)
-        VALUES (current_user, 'INSERT', NEW.estudiante_id, NULL, NEW.nota);
+        VALUES (session_user, 'INSERT', NEW.estudiante_id, NULL, NEW.nota);
         RETURN NEW;
     ELSIF (TG_OP = 'DELETE') THEN
         INSERT INTO log_calificaciones (usuario_bd, accion, id_estudiante, nota_vieja, nota_nueva)
-        VALUES (current_user, 'DELETE', OLD.estudiante_id, OLD.nota, NULL);
+        VALUES (session_user, 'DELETE', OLD.estudiante_id, OLD.nota, NULL);
         RETURN OLD;
     END IF;
     RETURN NULL;
 END;
-$$ LANGUAGE plpgsql;
+$$ LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public;
 
 GRANT SELECT ON log_calificaciones TO admin_sistema; 
 GRANT SELECT ON log_calificaciones TO auditor_rol;
