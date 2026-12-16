@@ -101,11 +101,45 @@ def dashboard_admin():
     # Obtener la lista de profesores
     cur.execute("SELECT id_profesor, nombre, username FROM profesores ORDER BY id_profesor;")
     profesores = cur.fetchall()
+        # Cursos con su profesor asignado
+    cur.execute("""
+        SELECT c.id_curso, c.nombre,
+               COALESCE(p.nombre, 'Sin asignar') AS profesor
+        FROM cursos c
+        LEFT JOIN profesores p ON p.id_profesor = c.id_profesor
+        ORDER BY c.id_curso;
+    """)
+    cursos = cur.fetchall()
+
+    # Estudiantes inscritos por curso (con su nota si existe)
+    cur.execute("""
+        SELECT i.curso_id, e.id, e.nombre, e.grado,
+               COALESCE(cal.nota::TEXT, '—') AS nota
+        FROM inscripciones i
+        JOIN estudiantes e ON e.id = i.estudiante_id
+        LEFT JOIN calificaciones cal
+               ON cal.estudiante_id = i.estudiante_id
+              AND cal.curso_id     = i.curso_id
+        ORDER BY i.curso_id, e.nombre;
+    """)
+    inscritos = cur.fetchall()
     
     cur.close(); conn.close()
+
+    alumnos_por_curso = {}
+    for curso_id, est_id, nombre, grado, nota in inscritos:
+        alumnos_por_curso.setdefault(curso_id, []).append(
+            (est_id, nombre, grado, nota)
+        )
     
     # Le pasamos 'profesores' al HTML. Quitamos 'auditoria'.
-    return render_template('admin.html', estudiantes=estudiantes, profesores=profesores, identidad=identidad, stats=(total_est, total_cursos, total_calif))
+    return render_template('admin.html',
+    estudiantes=estudiantes,
+    profesores=profesores,
+    identidad=identidad,
+    stats=(total_est, total_cursos, total_calif),
+    cursos=cursos,
+    alumnos_por_curso=alumnos_por_curso)
 
 @app.route('/profesor', methods=['GET', 'POST'])
 def dashboard_profesor():
@@ -218,3 +252,4 @@ def dashboard_sede():
 
 if __name__ == '__main__':
     app.run(host='127.0.0.1', port=5050, debug=True)
+
