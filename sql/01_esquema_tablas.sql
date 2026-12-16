@@ -70,14 +70,19 @@ CREATE TABLE asistencias (
     estado VARCHAR(10) CHECK (estado IN ('presente','ausente','tardanza'))
 );
 
--- 8. Log de auditoría
+-- 8. Log de auditoría (versión nueva con JSON)
 CREATE TABLE log_calificaciones (
     id_log SERIAL PRIMARY KEY,
-    usuario_bd VARCHAR(50),
     fecha TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    accion VARCHAR(10),
-    id_estudiante INTEGER,
-    nota_vieja NUMERIC(4,2),
-    nota_nueva NUMERIC(4,2)
+    tabla VARCHAR(50) DEFAULT 'calificaciones',
+    accion VARCHAR(20),
+    usuario_bd VARCHAR(50),
+    aplicacion VARCHAR(100) DEFAULT 'Interfaz EduSegura',
+    registro_id INTEGER,
+    antes JSONB,
+    despues JSONB
 );
-
+GRANT SELECT ON log_calificaciones TO admin_sistema;
+GRANT SELECT ON log_calificaciones TO auditor_rol;
+GRANT INSERT, SELECT ON log_calificaciones TO postgres;
+GRANT USAGE, SELECT ON SEQUENCE log_calificaciones_id_log_seq TO postgres;

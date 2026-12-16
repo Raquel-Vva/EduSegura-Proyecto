@@ -528,6 +528,9 @@ def logout():
 # ============================================================
 # AUDITOR
 # ============================================================
+# ============================================================
+# AUDITOR
+# ============================================================
 @app.route('/auditor')
 def dashboard_auditor():
     if session.get('rol') != 'auditor':
@@ -538,19 +541,36 @@ def dashboard_auditor():
 
     identidad = obtener_identidad(cur)
 
+    usuario_filtro = request.args.get('usuario', '').strip()
+
     cur.execute("SELECT COUNT(*) FROM calificaciones;")
     total_calif = cur.fetchone()[0]
     cur.execute("SELECT COUNT(*) FROM log_calificaciones;")
     total_cambios = cur.fetchone()[0]
 
-    cur.execute("""
-        SELECT id_log, usuario_bd, accion, id_estudiante, nota_vieja, nota_nueva, fecha
+    # --- Bitácora con la estructura NUEVA (9 columnas, fecha SIN ::text) ---
+    query = """
+        SELECT id_log,
+               fecha,
+               tabla,
+               accion,
+               usuario_bd,
+               aplicacion,
+               registro_id,
+               antes::text,
+               despues::text
         FROM log_calificaciones
-        ORDER BY fecha DESC;
-    """)
+    """
+    params = []
+    if usuario_filtro:
+        query += " WHERE usuario_bd ILIKE %s"
+        params.append(f"%{usuario_filtro}%")
+    query += " ORDER BY id_log DESC LIMIT 100;"
+
+    cur.execute(query, params)
     auditoria = cur.fetchall()
 
-        # Registros de asistencia visibles para el auditor
+    # --- Asistencias visibles para el auditor ---
     cur.execute("""
         SELECT a.id_asistencia, a.fecha, a.estado,
                e.nombre AS estudiante, c.nombre AS materia
@@ -568,10 +588,10 @@ def dashboard_auditor():
     return render_template(
         'auditor.html',
         auditoria=auditoria,
+        asistencias=asistencias_auditor,
         identidad=identidad,
         stats=(total_calif, total_cambios)
     )
-
 
 # ============================================================
 # SEDE (FDW)
