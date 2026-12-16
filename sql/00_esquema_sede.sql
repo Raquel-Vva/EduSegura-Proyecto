@@ -1,7 +1,6 @@
 -- ============================================================
 -- 00_esquema_sede.sql
--- IMPORTANTE: Este script se debe ejecutar en una base de datos 
--- NUEVA llamada 'edusegura_sede',
+--BASE NUEVA 'edusegura_sede',
 -- ============================================================
 CREATE TABLE inventario_libros (
     id_libro SERIAL PRIMARY KEY,
