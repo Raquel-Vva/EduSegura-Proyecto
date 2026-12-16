@@ -44,23 +44,6 @@
             </div>
         </div>
 
-        <!-- ============ BUSCAR ============ -->
-        <div class="card shadow-sm mb-4">
-            <div class="card-header bg-white"><strong>Buscar estudiante</strong></div>
-            <div class="card-body">
-                <form method="GET" class="row g-3">
-                    <div class="col-md-9">
-                        <input type="text" name="q" value="{{ criterio }}"
-                               class="form-control"
-                               placeholder="Nombre, apellido, CI, email, usuario...">
-                    </div>
-                    <div class="col-md-3">
-                        <button type="submit" class="btn btn-primary w-100">Buscar</button>
-                    </div>
-                </form>
-            </div>
-        </div>
-
         <!-- ============ MODIFICAR NOTA ============ -->
         <div class="card shadow-sm mb-4">
             <div class="card-header bg-white"><strong>Modificar Nota</strong></div>
@@ -86,12 +69,7 @@
 
         <!-- ============ TABLA ============ -->
         <div class="card shadow-sm">
-            <div class="card-header bg-white">
-                <strong>Calificaciones</strong>
-                {% if criterio %}
-                    <span class="badge bg-secondary ms-2">Filtro: "{{ criterio }}"</span>
-                {% endif %}
-            </div>
+            <div class="card-header bg-white"><strong>Calificaciones</strong></div>
             <div class="card-body p-0">
                 <table class="table table-hover mb-0">
                     <thead class="table-dark">
@@ -117,7 +95,7 @@
                         {% else %}
                         <tr>
                             <td colspan="6" class="text-center text-muted py-4">
-                                No se encontraron calificaciones.
+                                No hay calificaciones registradas.
                             </td>
                         </tr>
                         {% endfor %}
