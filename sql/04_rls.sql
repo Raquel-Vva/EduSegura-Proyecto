@@ -1,18 +1,33 @@
 -- ============================================================
 -- 04_rls.sql - Row Level Security en calificaciones y asistencias
 -- ============================================================
+BEGIN;
+
 ALTER TABLE calificaciones ENABLE ROW LEVEL SECURITY;
 ALTER TABLE asistencias   ENABLE ROW LEVEL SECURITY;
 ALTER TABLE calificaciones FORCE ROW LEVEL SECURITY;
 ALTER TABLE asistencias   FORCE ROW LEVEL SECURITY;
 
+-- Asegurar dueño para FORCE RLS
+ALTER TABLE calificaciones OWNER TO postgres;
+ALTER TABLE asistencias   OWNER TO postgres;
+
+-- Eliminar políticas previas si se vuelve a ejecutar el script
+DROP POLICY IF EXISTS pol_admin_calif ON calificaciones;
+DROP POLICY IF EXISTS pol_profesor_calif ON calificaciones;
+DROP POLICY IF EXISTS pol_estudiante_calif ON calificaciones;
+DROP POLICY IF EXISTS pol_auditor_calif ON calificaciones;
+
+DROP POLICY IF EXISTS pol_admin_asist ON asistencias;
+DROP POLICY IF EXISTS pol_profesor_asist ON asistencias;
+DROP POLICY IF EXISTS pol_estudiante_asist ON asistencias;
+DROP POLICY IF EXISTS pol_auditor_asist ON asistencias;
+
 -- ---------- CALIFICACIONES ----------
--- admin_sistema: ve y modifica todo
 CREATE POLICY pol_admin_calif ON calificaciones
 FOR ALL TO admin_sistema
 USING (true) WITH CHECK (true);
 
--- profesor_rol: solo calificaciones de SUS cursos (SELECT, INSERT, UPDATE)
 CREATE POLICY pol_profesor_calif ON calificaciones
 FOR ALL TO profesor_rol
 USING (
@@ -24,10 +39,13 @@ WITH CHECK (
                  WHERE id_profesor = current_setting('app.profesor_id', true)::INTEGER)
 );
 
--- estudiante_rol: solo SUS calificaciones (solo lectura)
 CREATE POLICY pol_estudiante_calif ON calificaciones
 FOR SELECT TO estudiante_rol
 USING (estudiante_id = current_setting('app.estudiante_id', true)::INTEGER);
+
+CREATE POLICY pol_auditor_calif ON calificaciones
+FOR SELECT TO auditor_rol
+USING (true);
 
 -- ---------- ASISTENCIAS ----------
 CREATE POLICY pol_admin_asist ON asistencias
@@ -49,7 +67,8 @@ CREATE POLICY pol_estudiante_asist ON asistencias
 FOR SELECT TO estudiante_rol
 USING (estudiante_id = current_setting('app.estudiante_id', true)::INTEGER);
 
---revisa quien es el dueño
-select tableowner from pg_tables where tablename = 'calificaciones';
+CREATE POLICY pol_auditor_asist ON asistencias
+FOR SELECT TO auditor_rol
+USING (true);
 
-ALTER TABLE calificaciones OWNER TO postgres;
+COMMIT;

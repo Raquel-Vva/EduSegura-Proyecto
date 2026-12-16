@@ -90,6 +90,46 @@
                 </table>
             </div>
         </div>
+        <div class="card shadow-sm mt-4">
+        <div class="card-header bg-white d-flex justify-content-between align-items-center">
+            <strong>📅 Registros de Asistencia (Solo Lectura)</strong>
+            <span class="badge bg-info text-dark">RLS Auditor</span>
+        </div>
+        <div class="card-body p-0">
+            <table class="table table-striped table-hover mb-0 audit-table">
+                <thead class="table-dark">
+                    <tr>
+                        <th>ID</th>
+                        <th>Fecha</th>
+                        <th>Estudiante</th>
+                        <th>Materia</th>
+                        <th>Estado</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for a in asistencias %}
+                    <tr>
+                        <td>{{ a[0] }}</td>
+                        <td>{{ a[1] }}</td>
+                        <td>{{ a[3] }}</td>
+                        <td>{{ a[4] }}</td>
+                        <td>
+                            {% if a[2] == 'presente' %}
+                                <span class="badge bg-success">presente</span>
+                            {% elif a[2] == 'tardanza' %}
+                                <span class="badge bg-warning text-dark">tardanza</span>
+                            {% else %}
+                                <span class="badge bg-danger">ausente</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="5" class="text-center text-muted py-3">No hay registros de asistencia visibles.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
     </div>
 </body>
 </html>

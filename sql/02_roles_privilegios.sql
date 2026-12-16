@@ -24,6 +24,7 @@ GRANT USAGE ON SCHEMA public TO auditor_rol;
 GRANT SELECT ON estudiantes, cursos, calificaciones, asistencias TO auditor_rol;
 GRANT SELECT ON vista_estudiantes_masked TO auditor_rol;
 GRANT SELECT ON ALL TABLES IN SCHEMA public TO auditor_rol;
+GRANT SELECT ON asistencias TO auditor_rol;
 
 -- PROFESOR: solo lectura de estudiantes y calificaciones, y escritura de notas
 GRANT SELECT ON estudiantes, cursos, inscripciones TO profesor_rol;
@@ -38,6 +39,11 @@ GRANT SELECT ON cursos, calificaciones, asistencias, estudiantes TO estudiante_r
 
 -- Revocar accesos públicos por defecto
 REVOKE ALL ON ALL TABLES IN SCHEMA public FROM PUBLIC;
+
+-- Política para que el auditor vea TODAS las filas de asistencias
+CREATE POLICY pol_auditor_asist ON asistencias
+FOR SELECT TO auditor_rol
+USING (true);
 
 -- Permisos adicionales para el admin
 GRANT SELECT ON profesores TO admin_sistema;

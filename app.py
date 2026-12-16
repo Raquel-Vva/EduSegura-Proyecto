@@ -348,82 +348,85 @@ def dashboard_asistencia():
         return redirect(url_for('login'))
 
     fecha = request.args.get('fecha') or datetime.now().strftime('%Y-%m-%d')
+    conn = None
+    try:
+        conn = conectar(session['usuario'], session['clave'])
+        cur = conn.cursor()
 
-    conn = conectar(session['usuario'], session['clave'])
-    cur = conn.cursor()
+        # Usar SESSION para que la variable persista durante toda la conexión
+        cur.execute("SET SESSION app.profesor_id = %s;",
+                    (str(session['profesor_id']),))
 
-    cur.execute("SET LOCAL app.profesor_id = %s;",
-                (str(session['profesor_id']),))
+        identidad = obtener_identidad(cur)
 
-    identidad = obtener_identidad(cur)
+        cur.execute(
+            "SELECT nombre FROM profesores WHERE id_profesor = %s;",
+            (session['profesor_id'],)
+        )
+        fila = cur.fetchone()
+        profesor_nombre = fila[0] if fila else session['usuario']
 
-    cur.execute(
-        "SELECT nombre FROM profesores WHERE id_profesor = %s;",
-        (session['profesor_id'],)
-    )
-    fila = cur.fetchone()
-    profesor_nombre = fila[0] if fila else session['usuario']
+        cur.execute("""
+            SELECT id_curso, nombre
+            FROM cursos
+            WHERE id_profesor = %s
+            ORDER BY nombre;
+        """, (session['profesor_id'],))
+        cursos = cur.fetchall()
 
-    # Cursos del profesor
-    cur.execute("""
-        SELECT id_curso, nombre
-        FROM cursos
-        WHERE id_profesor = %s
-        ORDER BY nombre;
-    """, (session['profesor_id'],))
-    cursos = cur.fetchall()
+        cur.execute("""
+            SELECT i.curso_id,
+                   c.nombre AS materia,
+                   e.id,
+                   e.nombre,
+                   e.ci,
+                   COALESCE(a.estado, '') AS estado
+            FROM inscripciones i
+            JOIN cursos c ON c.id_curso = i.curso_id
+            JOIN estudiantes e ON e.id = i.estudiante_id
+            LEFT JOIN asistencias a
+                   ON a.estudiante_id = e.id
+                  AND a.curso_id = i.curso_id
+                  AND a.fecha = %s
+            WHERE c.id_profesor = %s
+            ORDER BY c.nombre, e.nombre;
+        """, (fecha, session['profesor_id']))
+        filas = cur.fetchall()
 
-    # Estudiantes inscritos en los cursos del profesor + estado de asistencia esa fecha
-    cur.execute("""
-        SELECT i.curso_id,
-               c.nombre AS materia,
-               e.id,
-               e.nombre,
-               e.ci,
-               COALESCE(a.estado, '') AS estado
-        FROM inscripciones i
-        JOIN cursos c ON c.id_curso = i.curso_id
-        JOIN estudiantes e ON e.id = i.estudiante_id
-        LEFT JOIN asistencias a
-               ON a.estudiante_id = e.id
-              AND a.curso_id = i.curso_id
-              AND a.fecha = %s
-        WHERE c.id_profesor = %s
-        ORDER BY c.nombre, e.nombre;
-    """, (fecha, session['profesor_id']))
-    filas = cur.fetchall()
+        asistencia_por_curso = {}
+        for curso_id, materia, est_id, est_nombre, ci, estado in filas:
+            d = asistencia_por_curso.setdefault(curso_id, {
+                'materia': materia,
+                'estudiantes': []
+            })
+            d['estudiantes'].append({
+                'id': est_id,
+                'nombre': est_nombre,
+                'ci': ci,
+                'estado': estado,
+            })
 
-    # Agrupar por curso
-    asistencia_por_curso = {}
-    for curso_id, materia, est_id, est_nombre, ci, estado in filas:
-        d = asistencia_por_curso.setdefault(curso_id, {
-            'materia': materia,
-            'estudiantes': []
-        })
-        d['estudiantes'].append({
-            'id': est_id,
-            'nombre': est_nombre,
-            'ci': ci,
-            'estado': estado,
-        })
+        cur.execute("SELECT COUNT(*) FROM asistencias;")
+        total_asist = cur.fetchone()[0]
 
-    cur.execute("SELECT COUNT(*) FROM asistencias;")
-    total_asist = cur.fetchone()[0]
+        cur.close()
+        conn.close()
 
-    conn.commit()
-    cur.close()
-    conn.close()
-
-    return render_template(
-        'asistencia_profesor.html',
-        fecha=fecha,
-        cursos=cursos,
-        asistencia_por_curso=asistencia_por_curso,
-        identidad=identidad,
-        profesor_nombre=profesor_nombre,
-        stats=(total_asist,)
-    )
-
+        return render_template(
+            'asistencia_profesor.html',
+            fecha=fecha,
+            cursos=cursos,
+            asistencia_por_curso=asistencia_por_curso,
+            identidad=identidad,
+            profesor_nombre=profesor_nombre,
+            stats=(total_asist,)
+        )
+    except Exception as e:
+        if conn:
+            conn.rollback()
+            conn.close()
+        flash(f'Error de permisos o consulta en asistencias: {e}')
+        return redirect(url_for('dashboard_profesor'))
 
 @app.route('/profesor/asistencia/guardar', methods=['POST'])
 def guardar_asistencia():
@@ -546,6 +549,18 @@ def dashboard_auditor():
         ORDER BY fecha DESC;
     """)
     auditoria = cur.fetchall()
+
+        # Registros de asistencia visibles para el auditor
+    cur.execute("""
+        SELECT a.id_asistencia, a.fecha, a.estado,
+               e.nombre AS estudiante, c.nombre AS materia
+        FROM asistencias a
+        JOIN estudiantes e ON e.id = a.estudiante_id
+        JOIN cursos c ON c.id_curso = a.curso_id
+        ORDER BY a.fecha DESC, c.nombre, e.nombre
+        LIMIT 50;
+    """)
+    asistencias_auditor = cur.fetchall()
 
     cur.close()
     conn.close()
