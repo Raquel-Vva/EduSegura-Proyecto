@@ -201,6 +201,27 @@ def dashboard_admin():
         datos_est = fila[1:]
         alumnos_por_grado.setdefault(grado, []).append(datos_est)
 
+          # --- ASISTENCIAS resumidas por grado y estudiante ---
+    cur.execute("""
+        SELECT e.grado,
+               e.id, e.nombre,
+               COUNT(*) FILTER (WHERE a.estado = 'presente') AS presentes,
+               COUNT(*) FILTER (WHERE a.estado = 'tardanza') AS tardanzas,
+               COUNT(*) FILTER (WHERE a.estado = 'ausente')  AS ausentes,
+               COUNT(*) AS total
+        FROM asistencias a
+        JOIN estudiantes e ON e.id = a.estudiante_id
+        GROUP BY e.grado, e.id, e.nombre
+        ORDER BY e.grado, e.nombre;
+    """)
+    filas_asist = cur.fetchall()
+
+    asistencias_por_grado = {}
+    for grado, est_id, nombre, presentes, tardanzas, ausentes, total in filas_asist:
+        asistencias_por_grado.setdefault(grado, []).append(
+            (est_id, nombre, presentes, tardanzas, ausentes, total)
+        )
+
     cur.close()
     conn.close()
 
@@ -215,7 +236,9 @@ def dashboard_admin():
         grados=grados,
         alumnos_por_grado=alumnos_por_grado,
         promedios_materias=promedios_materias,
+        asistencias_por_grado=asistencias_por_grado,
     )
+
 
 @app.route('/profesor', methods=['GET', 'POST'])
 def dashboard_profesor():
@@ -225,103 +248,37 @@ def dashboard_profesor():
     conn = conectar(session['usuario'], session['clave'])
     cur = conn.cursor()
 
+    cur.execute("SET SESSION app.profesor_id = %s;", (str(session['profesor_id']),))
     identidad = obtener_identidad(cur)
 
-    cur.execute(
-        "SELECT nombre FROM profesores WHERE id_profesor = %s;",
-        (session['profesor_id'],)
-    )
-    fila = cur.fetchone()
-    profesor_nombre = fila[0] if fila else session['usuario']
-
-    # ---------- POST: modificar nota ----------
     if request.method == 'POST':
-        id_calif   = request.form.get('id_calificacion', '').strip()
-        nueva_nota = request.form.get('nueva_nota', '').strip()
-
-        if not id_calif or not nueva_nota:
-            conn.rollback()
-            flash('Selecciona una calificación y escribe la nueva nota.')
-            return redirect(url_for('dashboard_profesor'))
-
+        id_calif = request.form['id_calificacion']
+        nueva_nota = request.form['nueva_nota']
         try:
-            # Transacción limpia
-            conn.commit()
-
-            # SET LOCAL en la misma transacción que el UPDATE
-            cur.execute("SET LOCAL app.profesor_id = %s;",
-                        (str(session['profesor_id']),))
-
-            # UPDATE mínimo: SOLO la nota, por id_calificacion
             cur.execute(
                 "UPDATE calificaciones SET nota = %s WHERE id_calificacion = %s;",
                 (nueva_nota, id_calif)
             )
-
-            if cur.rowcount == 0:
-                conn.rollback()
-                flash('No se encontró la calificación o la RLS no te permite modificarla.')
-            else:
-                conn.commit()
-                flash(f'Nota actualizada a {nueva_nota}. Trigger de auditoría disparado.')
+            conn.commit()
+            flash(f'Nota actualizada a {nueva_nota}. El Trigger de auditoría se disparó.')
         except Exception as e:
             conn.rollback()
             flash(f'Error en BD: {e}')
-
         return redirect(url_for('dashboard_profesor'))
-
-    # ---------- GET: búsqueda + listado ----------
-    criterio = request.args.get('q', '').strip()
-
-    conn.commit()  # transacción limpia
-    cur.execute("SET LOCAL app.profesor_id = %s;",
-                (str(session['profesor_id']),))
-
-    if criterio:
-        # Buscar por cualquier dato del estudiante
-        cur.execute("""
-            SELECT cal.id_calificacion,
-                   e.nombre,
-                   e.ci,
-                   e.username,
-                   cur.nombre AS materia,
-                   cal.nota
-            FROM calificaciones cal
-            JOIN estudiantes e ON cal.estudiante_id = e.id
-            JOIN cursos cur ON cal.curso_id = cur.id_curso
-            WHERE (
-                  e.nombre   ILIKE %s
-               OR e.ci       ILIKE %s
-               OR e.email    ILIKE %s
-               OR e.telefono ILIKE %s
-               OR e.username ILIKE %s
-            )
-            ORDER BY cur.nombre, e.nombre;
-        """, (
-            f"%{criterio}%", f"%{criterio}%", f"%{criterio}%",
-            f"%{criterio}%", f"%{criterio}%"
-        ))
-    else:
-        cur.execute("""
-            SELECT cal.id_calificacion,
-                   e.nombre,
-                   e.ci,
-                   e.username,
-                   cur.nombre AS materia,
-                   cal.nota
-            FROM calificaciones cal
-            JOIN estudiantes e ON cal.estudiante_id = e.id
-            JOIN cursos cur ON cal.curso_id = cur.id_curso
-            ORDER BY cur.nombre, e.nombre
-            LIMIT 30;
-        """)
-
-    calificaciones = cur.fetchall()
 
     cur.execute("SELECT COUNT(*) FROM calificaciones;")
     total_calif = cur.fetchone()[0]
 
-    conn.commit()
+    cur.execute("""
+        SELECT c.id_calificacion, e.nombre, cur.nombre AS materia, c.nota
+        FROM calificaciones c
+        JOIN estudiantes e ON c.estudiante_id = e.id
+        JOIN cursos cur ON c.curso_id = cur.id_curso
+        ORDER BY cur.nombre, e.nombre
+        LIMIT 30;
+    """)
+    calificaciones = cur.fetchall()
+
     cur.close()
     conn.close()
 
@@ -329,9 +286,7 @@ def dashboard_profesor():
         'profesor.html',
         calificaciones=calificaciones,
         identidad=identidad,
-        profesor_nombre=profesor_nombre,
-        stats=(total_calif,),
-        criterio=criterio
+        stats=(total_calif,)
     )
 
 

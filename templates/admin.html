@@ -1,10 +1,12 @@
 <!DOCTYPE html>
 <html lang="es">
+
 <head>
     <meta charset="UTF-8">
     <title>Panel Administrador</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
 </head>
+
 <body class="bg-light">
 
     <nav class="navbar navbar-dark bg-dark px-3">
@@ -63,9 +65,8 @@
                     <div class="card-body d-flex flex-column justify-content-center">
                         <h5 class="mb-1">👨‍🏫 Docentes</h5>
                         <p class="text-muted mb-3">{{ profesores|length }} registrados</p>
-                        <button class="btn btn-outline-dark btn-sm"
-                                data-bs-toggle="collapse"
-                                data-bs-target="#listaDocentes">
+                        <button class="btn btn-outline-dark btn-sm" data-bs-toggle="collapse"
+                            data-bs-target="#listaDocentes">
                             Ver lista de docentes
                         </button>
                     </div>
@@ -78,9 +79,7 @@
         <!-- ======================================================= -->
         <div id="panelUnico">
 
-            <!-- =================================================== -->
-            <!-- DOCENTES: TODAS LAS COLUMNAS DINÁMICAS              -->
-            <!-- =================================================== -->
+            <!-- DOCENTES -->
             <div class="collapse mb-4" id="listaDocentes">
                 <div class="card shadow-sm">
                     <div class="card-header bg-white"><strong>👨‍🏫 Docentes Registrados</strong></div>
@@ -99,11 +98,11 @@
                                     {% for i in range(profesores_cols|length) %}
                                     <td>
                                         {% if profesores_cols[i] == 'username' %}
-                                            <span class="badge bg-secondary">{{ p[i] }}</span>
+                                        <span class="badge bg-secondary">{{ p[i] }}</span>
                                         {% elif profesores_cols[i] == 'materias' %}
-                                            <span class="badge bg-info text-dark">{{ p[i] }}</span>
+                                        <span class="badge bg-info text-dark">{{ p[i] }}</span>
                                         {% else %}
-                                            {{ p[i] }}
+                                        {{ p[i] }}
                                         {% endif %}
                                     </td>
                                     {% endfor %}
@@ -116,53 +115,59 @@
             </div>
 
             <!-- =================================================== -->
-            <!-- PROMEDIOS POR MATERIA                               -->
+            <!-- PROMEDIOS POR MATERIA (ACORDEÓN)                    -->
             <!-- =================================================== -->
-            <div class="card shadow-sm mb-4">
-                <div class="card-header bg-white">
-                    <strong>📈 Promedios por Materia</strong>
-                </div>
-                <div class="card-body p-0">
-                    <table class="table table-hover mb-0">
-                        <thead class="table-dark">
-                            <tr>
-                                <th>Materia</th>
-                                <th class="text-center">Total Notas</th>
-                                <th class="text-center">Promedio</th>
-                                <th class="text-center">Aprobados</th>
-                                <th class="text-center">Reprobados</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for m in promedios_materias %}
-                            <tr>
-                                <td><strong>{{ m[0] }}</strong></td>
-                                <td class="text-center">{{ m[1] }}</td>
-                                <td class="text-center">
-                                    {% if m[2] is not none %}
-                                        <span class="badge {% if m[2]|float >= 51 %}bg-success{% else %}bg-danger{% endif %}">
-                                            {{ m[2] }}
-                                        </span>
-                                    {% else %}
-                                        <span class="text-muted">—</span>
-                                    {% endif %}
-                                </td>
-                                <td class="text-center">
-                                    <span class="badge bg-success">{{ m[3] }}</span>
-                                </td>
-                                <td class="text-center">
-                                    <span class="badge bg-danger">{{ m[4] }}</span>
-                                </td>
-                            </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
+            <div class="accordion mb-4" id="accordionPromedios">
+                <div class="accordion-item shadow-sm">
+                    <h2 class="accordion-header">
+                        <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse"
+                            data-bs-target="#collapsePromedios" aria-expanded="false" aria-controls="collapsePromedios">
+                            <strong>📈 Promedios por Materia</strong>
+                        </button>
+                    </h2>
+                    <div id="collapsePromedios" class="accordion-collapse collapse"
+                        data-bs-parent="#accordionPromedios">
+                        <div class="accordion-body p-0">
+                            <table class="table table-hover mb-0">
+                                <thead class="table-dark">
+                                    <tr>
+                                        <th>Materia</th>
+                                        <th class="text-center">Total Notas</th>
+                                        <th class="text-center">Promedio</th>
+                                        <th class="text-center">Aprobados</th>
+                                        <th class="text-center">Reprobados</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for m in promedios_materias %}
+                                    <tr>
+                                        <td><strong>{{ m[0] }}</strong></td>
+                                        <td class="text-center">{{ m[1] }}</td>
+                                        <td class="text-center">
+                                            {% if m[2] is not none %}
+                                            <span
+                                                class="badge {% if m[2]|float >= 51 %}bg-success{% else %}bg-danger{% endif %}">
+                                                {{ m[2] }}
+                                            </span>
+                                            {% else %}
+                                            <span class="text-muted">—</span>
+                                            {% endif %}
+                                        </td>
+                                        <td class="text-center">
+                                            <span class="badge bg-success">{{ m[3] }}</span>
+                                        </td>
+                                        <td class="text-center">
+                                            <span class="badge bg-danger">{{ m[4] }}</span>
+                                        </td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
                 </div>
             </div>
-
-            <!-- =================================================== -->
-            <!-- TARJETAS POR GRADO (6 por fila)                     -->
-            <!-- =================================================== -->
+            <!-- TARJETAS POR GRADO -->
             <h5 class="mb-3">📚 Grados / Cursos</h5>
 
             <div class="row row-cols-1 row-cols-sm-2 row-cols-md-3 row-cols-lg-6 g-3 mb-3">
@@ -180,16 +185,19 @@
                                 {{ info.materias|length }} materia(s)
                             </p>
 
-                            <button class="btn btn-outline-primary btn-sm w-100 mb-1"
-                                    data-bs-toggle="collapse"
-                                    data-bs-target="#datos{{ loop.index }}">
+                            <button class="btn btn-outline-primary btn-sm w-100 mb-1" data-bs-toggle="collapse"
+                                data-bs-target="#datos{{ loop.index }}">
                                 👥 Datos
                             </button>
 
-                            <button class="btn btn-outline-success btn-sm w-100"
-                                    data-bs-toggle="collapse"
-                                    data-bs-target="#notas{{ loop.index }}">
+                            <button class="btn btn-outline-success btn-sm w-100 mb-1" data-bs-toggle="collapse"
+                                data-bs-target="#notas{{ loop.index }}">
                                 📊 Notas
+                            </button>
+
+                            <button class="btn btn-outline-warning btn-sm w-100" data-bs-toggle="collapse"
+                                data-bs-target="#asistencias{{ loop.index }}">
+                                📅 Asistencias
                             </button>
                         </div>
                     </div>
@@ -197,12 +205,11 @@
                 {% endfor %}
             </div>
 
-            <!-- =================================================== -->
-            <!-- PANELES DATOS Y NOTAS POR GRADO                     -->
-            <!-- =================================================== -->
+            <!-- PANELES DATOS / NOTAS / ASISTENCIAS POR GRADO -->
             {% for grado, info in grados.items() %}
             {% set alumnos = alumnos_por_grado.get(grado, []) %}
             {% set materias_grado = info.materias %}
+            {% set asis = asistencias_por_grado.get(grado, []) %}
 
             <!-- PANEL DATOS -->
             <div class="collapse mb-3" id="datos{{ loop.index }}">
@@ -269,11 +276,11 @@
                                     <td class="text-center">
                                         {% set n = info.notas.get(est_id, {}).get(m, '—') %}
                                         {% if n == '—' %}
-                                            <span class="text-muted">—</span>
+                                        <span class="text-muted">—</span>
                                         {% elif n|float >= 51 %}
-                                            <span class="badge bg-success">{{ n }}</span>
+                                        <span class="badge bg-success">{{ n }}</span>
                                         {% else %}
-                                            <span class="badge bg-danger">{{ n }}</span>
+                                        <span class="badge bg-danger">{{ n }}</span>
                                         {% endif %}
                                     </td>
                                     {% endfor %}
@@ -285,37 +292,124 @@
                 </div>
             </div>
 
-            {% endfor %}   <!-- cierra el for de grados (paneles) -->
+            <!-- PANEL ASISTENCIAS -->
+            <div class="collapse mb-3" id="asistencias{{ loop.index }}">
+                <div class="card shadow-sm">
+                    <div class="card-header bg-warning text-dark">
+                        <strong>📅 Asistencias — {{ grado }}</strong>
+                    </div>
+                    <div class="card-body p-0">
 
-        </div><!-- /#panelUnico -->
+                        {% set asis = asistencias_por_grado.get(grado, []) %}
 
-    </div>
+                        {% if asis %}
+                        <!-- Resumen general del grado -->
+                        {% set total_pres = asis|sum(attribute='2') %}
+                        {% set total_tard = asis|sum(attribute='3') %}
+                        {% set total_aus = asis|sum(attribute='4') %}
+                        {% set total_gen = asis|sum(attribute='5') %}
 
-    <!-- Bootstrap JS -->
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+                        <div class="p-3 border-bottom bg-light">
+                            <div class="row text-center g-2">
+                                <div class="col">
+                                    <span class="badge bg-success fs-6">
+                                        ✅ {{ total_pres }} Presentes
+                                    </span>
+                                </div>
+                                <div class="col">
+                                    <span class="badge bg-warning text-dark fs-6">
+                                        ⏰ {{ total_tard }} Tardanzas
+                                    </span>
+                                </div>
+                                <div class="col">
+                                    <span class="badge bg-danger fs-6">
+                                        ❌ {{ total_aus }} Ausencias
+                                    </span>
+                                </div>
+                                <div class="col">
+                                    <span class="badge bg-secondary fs-6">
+                                        📊 {{ total_gen }} Registros
+                                    </span>
+                                </div>
+                            </div>
+                        </div>
 
-    <!-- Script: solo un panel abierto a la vez -->
-    <script>
-        document.addEventListener('DOMContentLoaded', function () {
-            const botones = document.querySelectorAll('[data-bs-toggle="collapse"]');
-            botones.forEach(function (btn) {
-                btn.addEventListener('click', function () {
-                    const targetSelector = btn.getAttribute('data-bs-target');
-                    const target = document.querySelector(targetSelector);
-                    if (!target) return;
-                    const yaAbierto = target.classList.contains('show');
-                    if (!yaAbierto) {
-                        document.querySelectorAll('.collapse.show').forEach(function (c) {
-                            if (c === target) return;
-                            const inst = bootstrap.Collapse.getInstance(c);
-                            if (inst) inst.hide();
-                            else c.classList.remove('show');
-                        });
-                    }
+                        <!-- Tabla resumen por estudiante -->
+                        <table class="table table-sm table-hover mb-0 align-middle">
+                            <thead class="table-dark">
+                                <tr>
+                                    <th>ID</th>
+                                    <th>Nombre</th>
+                                    <th class="text-center">✅ Presentes</th>
+                                    <th class="text-center">⏰ Tardanzas</th>
+                                    <th class="text-center">❌ Ausencias</th>
+                                    <th class="text-center">Total</th>
+                                    <th class="text-center">Asistencia</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for a in asis %}
+                                <tr>
+                                    <td>{{ a[0] }}</td>
+                                    <td>{{ a[1] }}</td>
+                                    <td class="text-center">
+                                        <span class="badge bg-success">{{ a[2] }}</span>
+                                    </td>
+                                    <td class="text-center">
+                                        <span class="badge bg-warning text-dark">{{ a[3] }}</span>
+                                    </td>
+                                    <td class="text-center">
+                                        <span class="badge bg-danger">{{ a[4] }}</span>
+                                    </td>
+                                    <td class="text-center">{{ a[5] }}</td>
+                                    <td class="text-center">
+                                        {% set pct = (a[2] / a[5] * 100) if a[5] > 0 else 0 %}
+                                        <span
+                                            class="badge {% if pct >= 80 %}bg-success{% elif pct >= 50 %}bg-warning text-dark{% else %}bg-danger{% endif %}">
+                                            {{ pct|round(1) }}%
+                                        </span>
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+
+                        {% else %}
+                        <p class="text-muted p-3 mb-0">Sin registros de asistencia.</p>
+                        {% endif %}
+
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+
+        </div> <!-- Fin del contenedor padre único -->
+        <!-- Bootstrap JS -->
+        <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+
+        <!-- Script: solo un panel abierto a la vez -->
+        <script>
+            document.addEventListener('DOMContentLoaded', function () {
+                const botones = document.querySelectorAll('[data-bs-toggle="collapse"]');
+                botones.forEach(function (btn) {
+                    btn.addEventListener('click', function () {
+                        const targetSelector = btn.getAttribute('data-bs-target');
+                        const target = document.querySelector(targetSelector);
+                        if (!target) return;
+                        const yaAbierto = target.classList.contains('show');
+                        if (!yaAbierto) {
+                            document.querySelectorAll('.collapse.show').forEach(function (c) {
+                                if (c === target) return;
+                                const inst = bootstrap.Collapse.getInstance(c);
+                                if (inst) inst.hide();
+                                else c.classList.remove('show');
+                            });
+                        }
+                    });
                 });
             });
-        });
-    </script>
+        </script>
 
 </body>
+
 </html>
