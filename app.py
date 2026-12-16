@@ -8,42 +8,43 @@ app.secret_key = 'edusegura-clave-secreta-2026'
 DB_HOST = '127.0.0.1'
 DB_NAME = 'edusegura'
 
+
 def conectar(usuario, clave):
     return psycopg2.connect(
         host=DB_HOST, dbname=DB_NAME, user=usuario, password=clave,
         application_name='Interfaz EduSegura', connect_timeout=5,
-        options="-c client_encoding=UTF8"
+        client_encoding='UTF8'
     )
 
+
 def obtener_identidad(cur):
-    """Obtiene los datos de la conexión para mostrarlos en pantalla (como el Lic.)"""
     cur.execute("SELECT current_user, session_user, current_setting('application_name', true);")
     return cur.fetchone()
+
 
 @app.route('/')
 def index():
     return redirect(url_for('login'))
+
 
 @app.route('/login', methods=['GET', 'POST'])
 def login():
     if request.method == 'POST':
         usuario = request.form['usuario']
         clave = request.form['clave']
-        
+
         try:
             conn = conectar(usuario, clave)
             cur = conn.cursor()
 
-            # Validar roles fijos
             if usuario == 'admin_sistema':
                 session['rol'] = 'admin'
             elif usuario == 'auditor_rol':
                 session['rol'] = 'auditor'
             else:
-                # Verificar dinámicamente si es profesor o estudiante
                 cur.execute("SELECT pg_has_role(current_user, 'profesor_rol', 'MEMBER');")
                 es_profesor = cur.fetchone()[0]
-                
+
                 cur.execute("SELECT pg_has_role(current_user, 'estudiante_rol', 'MEMBER');")
                 es_estudiante = cur.fetchone()[0]
 
@@ -63,7 +64,8 @@ def login():
 
             session['usuario'] = usuario
             session['clave'] = clave
-            cur.close(); conn.close()
+            cur.close()
+            conn.close()
 
             return redirect(url_for({
                 'admin': 'dashboard_admin',
@@ -71,37 +73,50 @@ def login():
                 'estudiante': 'dashboard_estudiante',
                 'auditor': 'dashboard_auditor'
             }.get(session['rol'], 'login')))
-            
+
         except Exception as e:
-            print(f"ERROR DE CONEXIÓN: {e}") # Mira la terminal para ver el error real
+            print(f"ERROR DE CONEXIÓN: {e}")
             flash('Usuario o contraseña incorrectos.')
             return redirect(url_for('login'))
+
     return render_template('login.html')
+
 
 @app.route('/admin')
 def dashboard_admin():
-    if session.get('rol') != 'admin': return redirect(url_for('login'))
+    if session.get('rol') != 'admin':
+        return redirect(url_for('login'))
+
     conn = conectar(session['usuario'], session['clave'])
     cur = conn.cursor()
-    
+
     identidad = obtener_identidad(cur)
-    
-    # Estadísticas generales
+
+    # --- Estadísticas ---
     cur.execute("SELECT COUNT(*) FROM estudiantes;")
     total_est = cur.fetchone()[0]
     cur.execute("SELECT COUNT(*) FROM cursos;")
     total_cursos = cur.fetchone()[0]
-    cur.execute("SELECT COUNT(*) FROM calificaciones;")
-    total_calif = cur.fetchone()[0]
-    
-    # Obtener estudiantes (enmascarados por la vista)
+    cur.execute("SELECT ROUND(AVG(nota), 2) FROM calificaciones;")
+    promedio_general = cur.fetchone()[0] or 0.00
+
+    # --- Estudiantes (vista enmascarada) ---
     cur.execute("SELECT * FROM vista_estudiantes_masked ORDER BY id;")
     estudiantes = cur.fetchall()
-    
-    # Obtener la lista de profesores
-    cur.execute("SELECT id_profesor, nombre, username FROM profesores ORDER BY id_profesor;")
+
+    # --- Profesores + materias que imparten ---
+    cur.execute("""
+        SELECT p.id_profesor, p.nombre, p.username,
+               COALESCE(string_agg(DISTINCT c.nombre, ', ' ORDER BY c.nombre), 'Sin asignar') AS materias
+        FROM profesores p
+        LEFT JOIN cursos c ON c.id_profesor = p.id_profesor
+        GROUP BY p.id_profesor, p.nombre, p.username
+        ORDER BY p.id_profesor;
+    """)
     profesores = cur.fetchall()
-        # Cursos con su profesor asignado
+    profesores_cols = [d[0] for d in cur.description]
+
+    # --- Cursos con profesor ---
     cur.execute("""
         SELECT c.id_curso, c.nombre,
                COALESCE(p.nombre, 'Sin asignar') AS profesor
@@ -111,145 +126,310 @@ def dashboard_admin():
     """)
     cursos = cur.fetchall()
 
-    # Estudiantes inscritos por curso (con su nota si existe)
+    # --- Promedios por materia ---
     cur.execute("""
-        SELECT i.curso_id, e.id, e.nombre, e.grado,
-               COALESCE(cal.nota::TEXT, '—') AS nota
-        FROM inscripciones i
-        JOIN estudiantes e ON e.id = i.estudiante_id
-        LEFT JOIN calificaciones cal
-               ON cal.estudiante_id = i.estudiante_id
-              AND cal.curso_id     = i.curso_id
-        ORDER BY i.curso_id, e.nombre;
+        SELECT c.nombre AS materia,
+               COUNT(cal.id_calificacion) AS total,
+               ROUND(AVG(cal.nota), 2) AS promedio,
+               COUNT(*) FILTER (WHERE cal.nota >= 51) AS aprobados,
+               COUNT(*) FILTER (WHERE cal.nota < 51)  AS reprobados
+        FROM cursos c
+        LEFT JOIN calificaciones cal ON cal.curso_id = c.id_curso
+        GROUP BY c.nombre
+        ORDER BY c.nombre;
+    """)
+    promedios_materias = cur.fetchall()
+
+    # --- Notas pivotadas por estudiante (con grado y materia) ---
+    cur.execute("""
+        SELECT e.id, e.nombre, e.grado, c.nombre AS materia, cal.nota
+        FROM estudiantes e
+        LEFT JOIN calificaciones cal ON cal.estudiante_id = e.id
+        LEFT JOIN cursos c ON c.id_curso = cal.curso_id
+        ORDER BY e.grado, e.nombre, c.nombre;
+    """)
+    filas = cur.fetchall()
+
+    # ============================================================
+    # ESTRUCTURA: grado -> { estudiantes, materias, notas }
+    # ============================================================
+    grados = {}
+
+    # 1) De calificaciones
+    for est_id, nombre, grado, materia, nota in filas:
+        g = grados.setdefault(grado, {
+            'estudiantes': {},
+            'materias': set(),
+            'notas': {},
+        })
+        g['estudiantes'][est_id] = nombre
+        if materia:
+            g['materias'].add(materia)
+            g['notas'].setdefault(est_id, {})[materia] = nota
+
+    # 2) De inscripciones (para materias aunque no haya notas)
+    cur.execute("""
+        SELECT DISTINCT e.grado, c.nombre
+        FROM estudiantes e
+        JOIN inscripciones i ON i.estudiante_id = e.id
+        JOIN cursos c ON c.id_curso = i.curso_id
+        ORDER BY e.grado, c.nombre;
+    """)
+    for grado, materia in cur.fetchall():
+        if grado not in grados:
+            grados[grado] = {'estudiantes': {}, 'materias': set(), 'notas': {}}
+        grados[grado]['materias'].add(materia)
+
+    # 3) Convertir set -> list ordenada (UNA sola vez, al final)
+    for g in grados.values():
+        g['materias'] = sorted(g['materias'])
+
+    # --- Datos completos de estudiantes por grado (SIN DUPLICADOS) ---
+    cur.execute("""
+        SELECT DISTINCT ON (e.id)
+               e.grado,
+               e.id, e.nombre, e.ci, e.email, e.telefono, e.username
+        FROM estudiantes e
+        JOIN inscripciones i ON i.estudiante_id = e.id
+        ORDER BY e.id, e.grado, e.nombre;
     """)
     inscritos = cur.fetchall()
-    
-    cur.close(); conn.close()
 
-    alumnos_por_curso = {}
-    for curso_id, est_id, nombre, grado, nota in inscritos:
-        alumnos_por_curso.setdefault(curso_id, []).append(
-            (est_id, nombre, grado, nota)
-        )
-    
-    # Le pasamos 'profesores' al HTML. Quitamos 'auditoria'.
-    return render_template('admin.html',
-    estudiantes=estudiantes,
-    profesores=profesores,
-    identidad=identidad,
-    stats=(total_est, total_cursos, total_calif),
-    cursos=cursos,
-    alumnos_por_curso=alumnos_por_curso)
+    alumnos_por_grado = {}
+    for fila in inscritos:
+        grado = fila[0]
+        datos_est = fila[1:]
+        alumnos_por_grado.setdefault(grado, []).append(datos_est)
+
+    cur.close()
+    conn.close()
+
+    return render_template(
+        'admin.html',
+        estudiantes=estudiantes,
+        profesores=profesores,
+        profesores_cols=profesores_cols,
+        identidad=identidad,
+        stats=(total_est, total_cursos, promedio_general),
+        cursos=cursos,
+        grados=grados,
+        alumnos_por_grado=alumnos_por_grado,
+        promedios_materias=promedios_materias,
+    )
 
 @app.route('/profesor', methods=['GET', 'POST'])
 def dashboard_profesor():
-    if session.get('rol') != 'profesor': return redirect(url_for('login'))
+    if session.get('rol') != 'profesor':
+        return redirect(url_for('login'))
+
     conn = conectar(session['usuario'], session['clave'])
     cur = conn.cursor()
-    
-    cur.execute("SET SESSION app.profesor_id = %s;", (str(session['profesor_id']),))
+
     identidad = obtener_identidad(cur)
-    
+
+    cur.execute(
+        "SELECT nombre FROM profesores WHERE id_profesor = %s;",
+        (session['profesor_id'],)
+    )
+    fila = cur.fetchone()
+    profesor_nombre = fila[0] if fila else session['usuario']
+
+    # ---------- POST: modificar nota ----------
     if request.method == 'POST':
-        id_calif = request.form['id_calificacion']
-        nueva_nota = request.form['nueva_nota']
+        id_calif   = request.form.get('id_calificacion', '').strip()
+        nueva_nota = request.form.get('nueva_nota', '').strip()
+
+        if not id_calif or not nueva_nota:
+            conn.rollback()
+            flash('Selecciona una calificación y escribe la nueva nota.')
+            return redirect(url_for('dashboard_profesor'))
+
         try:
-            cur.execute("UPDATE calificaciones SET nota = %s WHERE id_calificacion = %s;", (nueva_nota, id_calif))
+            # Transacción limpia
             conn.commit()
-            flash(f'Nota actualizada a {nueva_nota}. El Trigger de auditoría se disparó.')
+
+            # SET LOCAL en la misma transacción que el UPDATE
+            cur.execute("SET LOCAL app.profesor_id = %s;",
+                        (str(session['profesor_id']),))
+
+            # UPDATE mínimo: SOLO la nota, por id_calificacion
+            cur.execute(
+                "UPDATE calificaciones SET nota = %s WHERE id_calificacion = %s;",
+                (nueva_nota, id_calif)
+            )
+
+            if cur.rowcount == 0:
+                conn.rollback()
+                flash('No se encontró la calificación o la RLS no te permite modificarla.')
+            else:
+                conn.commit()
+                flash(f'Nota actualizada a {nueva_nota}. Trigger de auditoría disparado.')
         except Exception as e:
             conn.rollback()
             flash(f'Error en BD: {e}')
+
         return redirect(url_for('dashboard_profesor'))
 
-    # Estadísticas
+    # ---------- GET: búsqueda + listado ----------
+    criterio = request.args.get('q', '').strip()
+
+    conn.commit()  # transacción limpia
+    cur.execute("SET LOCAL app.profesor_id = %s;",
+                (str(session['profesor_id']),))
+
+    if criterio:
+        # Buscar por cualquier dato del estudiante
+        cur.execute("""
+            SELECT cal.id_calificacion,
+                   e.nombre,
+                   e.ci,
+                   e.username,
+                   cur.nombre AS materia,
+                   cal.nota
+            FROM calificaciones cal
+            JOIN estudiantes e ON cal.estudiante_id = e.id
+            JOIN cursos cur ON cal.curso_id = cur.id_curso
+            WHERE (
+                  e.nombre   ILIKE %s
+               OR e.ci       ILIKE %s
+               OR e.email    ILIKE %s
+               OR e.telefono ILIKE %s
+               OR e.username ILIKE %s
+            )
+            ORDER BY cur.nombre, e.nombre;
+        """, (
+            f"%{criterio}%", f"%{criterio}%", f"%{criterio}%",
+            f"%{criterio}%", f"%{criterio}%"
+        ))
+    else:
+        cur.execute("""
+            SELECT cal.id_calificacion,
+                   e.nombre,
+                   e.ci,
+                   e.username,
+                   cur.nombre AS materia,
+                   cal.nota
+            FROM calificaciones cal
+            JOIN estudiantes e ON cal.estudiante_id = e.id
+            JOIN cursos cur ON cal.curso_id = cur.id_curso
+            ORDER BY cur.nombre, e.nombre
+            LIMIT 30;
+        """)
+
+    calificaciones = cur.fetchall()
+
     cur.execute("SELECT COUNT(*) FROM calificaciones;")
     total_calif = cur.fetchone()[0]
-    
-    # CONSULTA ACTUALIZADA: Unir con cursos para ver el nombre de la materia
-    cur.execute("""
-        SELECT c.id_calificacion, e.nombre, cur.nombre AS materia, c.nota 
-        FROM calificaciones c 
-        JOIN estudiantes e ON c.estudiante_id = e.id 
-        JOIN cursos cur ON c.curso_id = cur.id_curso
-        ORDER BY cur.nombre, e.nombre 
-        LIMIT 30;
-    """)
-    calificaciones = cur.fetchall()
-    cur.close(); conn.close()
-    return render_template('profesor.html', calificaciones=calificaciones, identidad=identidad, stats=(total_calif,))
+
+    conn.commit()
+    cur.close()
+    conn.close()
+
+    return render_template(
+        'profesor.html',
+        calificaciones=calificaciones,
+        identidad=identidad,
+        profesor_nombre=profesor_nombre,
+        stats=(total_calif,),
+        criterio=criterio
+    )
+
 
 @app.route('/estudiante')
 def dashboard_estudiante():
-    if session.get('rol') != 'estudiante': return redirect(url_for('login'))
+    if session.get('rol') != 'estudiante':
+        return redirect(url_for('login'))
+
     conn = conectar(session['usuario'], session['clave'])
     cur = conn.cursor()
-    
+
     cur.execute("SET SESSION app.estudiante_id = %s;", (str(session['estudiante_id']),))
     identidad = obtener_identidad(cur)
-    
-    # CONSULTA ACTUALIZADA: Unir con cursos para ver el nombre de la materia
+
     cur.execute("""
-        SELECT cal.id_calificacion, cur.nombre AS materia, cal.nota 
+        SELECT cal.id_calificacion, cur.nombre AS materia, cal.nota
         FROM calificaciones cal
         JOIN cursos cur ON cal.curso_id = cur.id_curso
         ORDER BY cur.nombre;
     """)
     calificaciones = cur.fetchall()
-    
-    # CÁLCULO DE NOTA FINAL (RLS hace que solo promedie SUS notas)
+
     cur.execute("SELECT ROUND(AVG(nota), 2) FROM calificaciones;")
     nota_final = cur.fetchone()[0] or 0.00
-    
-    cur.execute("SELECT * FROM vista_estudiantes_masked WHERE id = %s;", (session['estudiante_id'],))
+
+    cur.execute(
+        "SELECT * FROM vista_estudiantes_masked WHERE id = %s;",
+        (session['estudiante_id'],)
+    )
     perfil = cur.fetchone()
-    
-    cur.close(); conn.close()
-    return render_template('estudiante.html', calificaciones=calificaciones, perfil=perfil, identidad=identidad, nota_final=nota_final)
+
+    cur.close()
+    conn.close()
+
+    return render_template(
+        'estudiante.html',
+        calificaciones=calificaciones,
+        perfil=perfil,
+        identidad=identidad,
+        nota_final=nota_final
+    )
+
 
 @app.route('/logout')
 def logout():
     session.clear()
     return redirect(url_for('login'))
 
+
 @app.route('/auditor')
 def dashboard_auditor():
-    if session.get('rol') != 'auditor': return redirect(url_for('login'))
+    if session.get('rol') != 'auditor':
+        return redirect(url_for('login'))
+
     conn = conectar(session['usuario'], session['clave'])
     cur = conn.cursor()
-    
+
     identidad = obtener_identidad(cur)
-    
-    # Estadísticas para el auditor
+
     cur.execute("SELECT COUNT(*) FROM calificaciones;")
     total_calif = cur.fetchone()[0]
     cur.execute("SELECT COUNT(*) FROM log_calificaciones;")
     total_cambios = cur.fetchone()[0]
-    
-    # Obtener la bitácora (quién, qué hizo y cuándo)
+
     cur.execute("""
-        SELECT id_log, usuario_bd, accion, id_estudiante, nota_vieja, nota_nueva, fecha 
-        FROM log_calificaciones 
+        SELECT id_log, usuario_bd, accion, id_estudiante, nota_vieja, nota_nueva, fecha
+        FROM log_calificaciones
         ORDER BY fecha DESC;
     """)
     auditoria = cur.fetchall()
-    
-    cur.close(); conn.close()
-    return render_template('auditor.html', auditoria=auditoria, identidad=identidad, stats=(total_calif, total_cambios))
+
+    cur.close()
+    conn.close()
+
+    return render_template(
+        'auditor.html',
+        auditoria=auditoria,
+        identidad=identidad,
+        stats=(total_calif, total_cambios)
+    )
+
 
 @app.route('/sede')
 def dashboard_sede():
-    if session.get('rol') != 'admin': return redirect(url_for('login'))
+    if session.get('rol') != 'admin':
+        return redirect(url_for('login'))
+
     conn = conectar(session['usuario'], session['clave'])
     cur = conn.cursor()
-    
-    # Consultar la tabla remota (FDW)
+
     cur.execute("SELECT * FROM inventario_remoto;")
     inventario = cur.fetchall()
-    
-    cur.close(); conn.close()
+
+    cur.close()
+    conn.close()
+
     return render_template('sede.html', inventario=inventario)
+
 
 if __name__ == '__main__':
     app.run(host='127.0.0.1', port=5050, debug=True)
-
